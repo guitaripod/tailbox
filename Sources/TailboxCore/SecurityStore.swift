@@ -133,7 +133,7 @@ public final class SecurityStore: Sendable {
             let stamp = Int64(now.timeIntervalSince1970)
             let previous: Int64? = row["last_seen"]
             if previous == nil || stamp - previous! >= 60 {
-                try database.execute(sql: "UPDATE device SET last_seen = ? WHERE id = ?", arguments: [stamp, id])
+                try? database.execute(sql: "UPDATE device SET last_seen = ? WHERE id = ?", arguments: [stamp, id])
             }
             return Device(
                 id: id, name: row["name"], scope: Device.Scope(rawValue: row["scope"]) ?? .device,
