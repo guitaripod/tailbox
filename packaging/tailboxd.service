@@ -1,0 +1,13 @@
+[Unit]
+Description=Tailbox daemon: serves this machine's folders to the tailnet
+
+[Service]
+ExecStart=%h/.local/bin/tailboxd run
+Restart=always
+RestartSec=3
+Nice=10
+IOSchedulingClass=idle
+LimitNOFILE=65536
+
+[Install]
+WantedBy=default.target

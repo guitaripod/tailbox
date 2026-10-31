@@ -1,0 +1,74 @@
+# Tailbox
+
+Reach the files on your other machines over Tailscale. Each machine runs `tailboxd`, which serves folders you choose (by default your home directory) to the rest of your tailnet. The `tailbox` command lists, copies, edits and deletes files on any enrolled machine, and keeps working across sleeps, dropped connections and half-finished transfers.
+
+Linux and macOS, native Swift, no cloud. Traffic stays on your tailnet; the daemon refuses every address outside it.
+
+## How it works
+
+- **The machine that owns a folder is the authority.** There is no merge and no multi-master sync. A machine keeps a ledger of its own tree (`seq` rises by one per change), clients pull `GET /roots/<id>/changes?since=<seq>`, and every write names the version it was based on.
+- **A stale write never loses data.** If the file changed since you last saw it, your version is saved beside it as `name (conflicted copy from <device> <time>).ext` and you are told.
+- **Deleting moves to `.tailbox/trash/` for 30 days.** A volume with no trash refuses the delete rather than unlinking.
+- **Transfers resume.** Uploads go in 8 MiB chunks into a hidden part file on the serving side and are renamed into place when the SHA-256 matches. Downloads resume with `Range` as long as the file is the same version.
+- **An unmounted or replaced root is never read as "everything was deleted".** Each root carries a marker in `.tailbox/`; without it the root stops serving and waits.
+- **Safe paths.** Every file operation is done relative to an open directory descriptor with `O_NOFOLLOW`, so a symlink inside a root cannot carry a request outside it.
+
+The wire protocol is in [docs/PROTOCOL.md](docs/PROTOCOL.md).
+
+## Install
+
+```sh
+scripts/install-linux.sh        # on a Linux box: builds, installs to ~/.local/bin, starts the systemd user unit
+scripts/deploy-mac.sh           # from Linux: rsyncs to the Mac (host `macbook`) and runs install-mac.sh there
+scripts/install-mac.sh          # on the Mac itself: builds, installs, loads the launchd agent
+```
+
+Both installers print the running version when the new daemon answers.
+
+## Use
+
+```sh
+tailbox invite                              # on the machine you want to reach: prints a one-time code
+tailbox join mac macbook ABCD-EFGH          # on the other one: enrolls, and names the peer "mac"
+
+tailbox ls -l mac:Dev
+tailbox get -r mac:Dev/project ./project
+tailbox put -r ./notes mac:Documents/
+tailbox cat mac:Dev/notes.md
+tailbox mv mac:a.txt mac:b.txt
+tailbox rm mac:old.txt                      # goes to the trash
+tailbox doctor                              # checks every peer
+tailbox status                              # what this machine serves, who may reach it
+```
+
+`peer:path` addresses the `home` root; `peer~other:path` addresses another configured root.
+
+## Configuration
+
+`tailboxd init` writes the config once and never overwrites it:
+
+- Linux: `~/.config/tailbox/config.json`, state in `~/.local/state/tailbox/`
+- macOS: `~/Library/Application Support/Tailbox/`, logs in `~/Library/Logs/Tailbox/`
+
+```json
+{
+  "machine": "arch",
+  "port": 47380,
+  "roots": [{ "id": "home", "path": "/home/marcus", "ignore": ["Games", "target@Cargo.toml"] }]
+}
+```
+
+An `ignore` rule is a name or glob matched anywhere (`node_modules`, `*.pyc`), a rooted path (`/Library`), or `name@sibling` (`target@Cargo.toml` hides a Rust build folder and nothing else called `target`).
+
+## macOS privacy
+
+macOS asks before a background process reads Desktop, Documents, Downloads and similar folders. Without access those folders are skipped and counted in `tailbox status`, never treated as deleted. To serve them, give `~/.local/bin/tailboxd` Full Disk Access in System Settings, Privacy & Security.
+
+## Development
+
+```sh
+swift test                      # core, engine, and end-to-end tests against a real daemon
+scripts/soak.sh                 # randomised stress run comparing both sides
+```
+
+GPL-3.0.
