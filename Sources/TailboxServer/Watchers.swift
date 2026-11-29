@@ -7,6 +7,7 @@ import TailboxCore
 final class DirtyCollector: @unchecked Sendable {
     private let lock = NSLock()
     private var pending = Set<RelativePath>()
+    private var pendingSubtrees = Set<RelativePath>()
     private var lastRelease: [RelativePath: Date] = [:]
     private var overflowed = false
     private let minimumInterval: TimeInterval
@@ -27,13 +28,20 @@ final class DirtyCollector: @unchecked Sendable {
         lock.unlock()
     }
 
+    /// A directory whose whole subtree an overflowed stream says must be read again.
+    func markSubtree(_ directory: RelativePath) {
+        lock.lock()
+        pendingSubtrees.insert(directory)
+        lock.unlock()
+    }
+
     func markOverflow() {
         lock.lock()
         overflowed = true
         lock.unlock()
     }
 
-    func release(now: Date = Date()) -> (directories: [RelativePath], overflow: Bool) {
+    func release(now: Date = Date()) -> (directories: [RelativePath], subtrees: [RelativePath], overflow: Bool) {
         lock.lock()
         defer { lock.unlock() }
         let overflow = overflowed
@@ -50,7 +58,13 @@ final class DirtyCollector: @unchecked Sendable {
         if lastRelease.count > 50_000 {
             lastRelease = lastRelease.filter { now.timeIntervalSince($0.value) < minimumInterval }
         }
-        return (ready, overflow)
+        let subtrees = Array(pendingSubtrees.filter {
+            guard let last = lastRelease[$0] else { return true }
+            return now.timeIntervalSince(last) >= minimumInterval
+        })
+        for directory in subtrees { lastRelease[directory] = now }
+        pendingSubtrees.subtract(subtrees)
+        return (ready, subtrees, overflow)
     }
 }
 

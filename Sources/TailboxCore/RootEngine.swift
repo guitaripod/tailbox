@@ -329,9 +329,14 @@ public actor RootEngine {
         kick()
     }
 
-    public func markDirty(_ directory: RelativePath) {
+    public func markDirty(_ directory: RelativePath, recursive: Bool = false) {
         guard state == .ready || state == .scanning else { return }
-        if queued.insert(directory).inserted { queue.append((directory, false)) }
+        if recursive {
+            guard !queue.contains(where: { $0.path == directory && $0.recursive }) else { return }
+            queue.append((directory, true))
+        } else if queued.insert(directory).inserted {
+            queue.append((directory, false))
+        }
         kick()
     }
 

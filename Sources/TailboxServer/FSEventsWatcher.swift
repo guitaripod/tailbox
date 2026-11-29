@@ -46,6 +46,7 @@ final class FSEventsWatcher: RootWatcher, @unchecked Sendable {
         FSEventStreamSetDispatchQueue(stream, queue)
         if FSEventStreamStart(stream) {
             logger.info("watching \(rootPath) with FSEvents")
+            await engine.setDegraded(false)
         } else {
             logger.warning("FSEvents refused to start for \(rootPath); scanning more often instead")
             await engine.setDegraded(true)
@@ -72,16 +73,16 @@ final class FSEventsWatcher: RootWatcher, @unchecked Sendable {
         let prefix = rootPath + "/"
         logger.debug("fsevents: \(paths.count) events, first \(paths.first ?? "-")")
         for (path, flag) in zip(paths, flags) {
+            let relative = path == rootPath ? "" : (path.hasPrefix(prefix) ? String(path.dropFirst(prefix.count)) : nil)
+            guard let relative, let item = try? RelativePath(validating: relative) else { continue }
             let dropped = FSEventStreamEventFlags(
                 kFSEventStreamEventFlagMustScanSubDirs | kFSEventStreamEventFlagUserDropped
                     | kFSEventStreamEventFlagKernelDropped | kFSEventStreamEventFlagRootChanged
             )
             if flag & dropped != 0 {
-                collector.markOverflow()
+                collector.markSubtree(item)
                 continue
             }
-            let relative = path == rootPath ? "" : (path.hasPrefix(prefix) ? String(path.dropFirst(prefix.count)) : nil)
-            guard let relative, let item = try? RelativePath(validating: relative) else { continue }
             collector.mark(item.parent ?? .root)
             if flag & FSEventStreamEventFlags(kFSEventStreamEventFlagItemIsDir) != 0 { collector.mark(item) }
         }
@@ -92,8 +93,9 @@ final class FSEventsWatcher: RootWatcher, @unchecked Sendable {
         if released.overflow {
             Task { [engine] in await engine.noteOverflow() }
         }
-        guard !released.directories.isEmpty else { return }
+        guard !released.directories.isEmpty || !released.subtrees.isEmpty else { return }
         Task { [engine] in
+            for directory in released.subtrees { await engine.markDirty(directory, recursive: true) }
             for directory in released.directories { await engine.markDirty(directory) }
         }
     }
