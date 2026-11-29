@@ -89,6 +89,21 @@ public struct IgnoreRules: Sendable, Equatable {
         return false
     }
 
+    /// Whether a change at `path` lies inside something these rules hide: under a rooted rule, under any part whose
+    /// name a plain rule matches, or in an upload part. A watcher drops such events before they cost a rescan, which
+    /// matters on macOS, where one FSEvents stream reports every write under the root (builds, caches, simulators).
+    /// Conditional rules need the directory's listing, so they are left to the scan.
+    public func covers(_ path: RelativePath) -> Bool {
+        var prefix = ""
+        for part in path.string.split(separator: "/", omittingEmptySubsequences: true).map(String.init) {
+            prefix = prefix.isEmpty ? part : prefix + "/" + part
+            if part.hasPrefix(RelativePath.partPrefix) { return true }
+            if rooted.contains(where: { RelativePath.sameBytes($0, prefix) }) { return true }
+            if names.contains(where: { Self.matches(pattern: $0, name: part) }) { return true }
+        }
+        return false
+    }
+
     static func matches(pattern: String, name: String) -> Bool {
         guard pattern.contains(where: { $0 == "*" || $0 == "?" || $0 == "[" }) else {
             return RelativePath.sameBytes(pattern, name)

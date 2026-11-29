@@ -140,8 +140,9 @@ final class InotifyWatcher: RootWatcher, @unchecked Sendable {
         if released.overflow {
             Task { [engine] in await engine.noteOverflow() }
         }
-        guard !released.directories.isEmpty else { return }
+        guard !released.directories.isEmpty || !released.subtrees.isEmpty else { return }
         Task { [engine] in
+            for directory in released.subtrees { await engine.markDirty(directory, recursive: true) }
             for directory in released.directories { await engine.markDirty(directory) }
         }
     }

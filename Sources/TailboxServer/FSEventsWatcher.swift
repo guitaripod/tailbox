@@ -5,19 +5,23 @@ import Logging
 import TailboxCore
 
 /// macOS change notification. One FSEvents stream covers the whole tree, so there is nothing to add per
-/// directory; a dropped or coalesced event just asks for a rescan of the subtree it names.
+/// directory; a dropped or coalesced event just asks for a rescan of the subtree it names. The stream also reports
+/// everything the ignore rules hide (`~/Library`, build folders), which is dropped here, before it can flood the
+/// collector with directories no scan would read.
 final class FSEventsWatcher: RootWatcher, @unchecked Sendable {
     private let engine: RootEngine
     private let rootPath: String
+    private let rules: IgnoreRules
     private let logger: Logger
     private let collector = DirtyCollector()
     private let queue = DispatchQueue(label: "tailbox.fsevents", qos: .utility)
     private var stream: FSEventStreamRef?
     private var timer: DispatchSourceTimer?
 
-    init(engine: RootEngine, rootPath: String, logger: Logger) {
+    init(engine: RootEngine, rootPath: String, rules: IgnoreRules, logger: Logger) {
         self.engine = engine
         self.rootPath = rootPath
+        self.rules = rules
         self.logger = logger
     }
 
@@ -74,7 +78,7 @@ final class FSEventsWatcher: RootWatcher, @unchecked Sendable {
         logger.debug("fsevents: \(paths.count) events, first \(paths.first ?? "-")")
         for (path, flag) in zip(paths, flags) {
             let relative = path == rootPath ? "" : (path.hasPrefix(prefix) ? String(path.dropFirst(prefix.count)) : nil)
-            guard let relative, let item = try? RelativePath(validating: relative) else { continue }
+            guard let relative, let item = try? RelativePath(validating: relative), !rules.covers(item) else { continue }
             let dropped = FSEventStreamEventFlags(
                 kFSEventStreamEventFlagMustScanSubDirs | kFSEventStreamEventFlagUserDropped
                     | kFSEventStreamEventFlagKernelDropped | kFSEventStreamEventFlagRootChanged

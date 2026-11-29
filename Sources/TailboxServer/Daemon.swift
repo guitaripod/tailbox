@@ -45,7 +45,9 @@ public final class Daemon: Sendable {
             engines.append((root.id, engine))
             await engine.start()
             let watchedPath = (try? SafeRoot(path: root.path))?.path ?? root.path
-            let watcher = makeWatcher(engine: engine, rootPath: watchedPath, logger: Logger(label: "tailbox.watch.\(root.id)"))
+            let watcher = makeWatcher(
+                engine: engine, rootPath: watchedPath, rules: Self.rules(for: root), logger: Logger(label: "tailbox.watch.\(root.id)")
+            )
             await watcher.start()
             watchers.append(watcher)
         }

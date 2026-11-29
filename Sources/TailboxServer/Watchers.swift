@@ -3,7 +3,9 @@ import Logging
 import TailboxCore
 
 /// Collects the directories a watcher says changed and releases each at most once per `minimumInterval`, so a
-/// log file written every second costs one rescan every two, not one per write.
+/// log file written every second costs one rescan every two, not one per write. A burst of more distinct
+/// directories than `overflowThreshold` (a checkout, an unpacked archive) is folded into the subtrees of their
+/// ancestors `coarseDepth` levels down, so it rescans those subtrees rather than the whole root.
 final class DirtyCollector: @unchecked Sendable {
     private let lock = NSLock()
     private var pending = Set<RelativePath>()
@@ -12,20 +14,35 @@ final class DirtyCollector: @unchecked Sendable {
     private var overflowed = false
     private let minimumInterval: TimeInterval
     private let overflowThreshold: Int
+    private let coarseDepth: Int
 
-    init(minimumInterval: TimeInterval = 2, overflowThreshold: Int = 20_000) {
+    init(minimumInterval: TimeInterval = 2, overflowThreshold: Int = 20_000, coarseDepth: Int = 2) {
         self.minimumInterval = minimumInterval
         self.overflowThreshold = overflowThreshold
+        self.coarseDepth = coarseDepth
     }
 
     func mark(_ directory: RelativePath) {
         lock.lock()
         pending.insert(directory)
         if pending.count > overflowThreshold {
+            pendingSubtrees.formUnion(pending.map(coarse))
             pending.removeAll()
-            overflowed = true
         }
         lock.unlock()
+    }
+
+    /// The ancestor of `directory` at most `coarseDepth` levels below the root, whose subtree covers it.
+    private func coarse(_ directory: RelativePath) -> RelativePath {
+        let parts = directory.string.split(separator: "/", omittingEmptySubsequences: true).prefix(coarseDepth)
+        return (try? RelativePath(validating: parts.joined(separator: "/"))) ?? .root
+    }
+
+    /// What waits for the next release, for tests.
+    var pendingCount: (directories: Int, subtrees: Int) {
+        lock.lock()
+        defer { lock.unlock() }
+        return (pending.count, pendingSubtrees.count)
     }
 
     /// A directory whose whole subtree an overflowed stream says must be read again.
@@ -73,9 +90,9 @@ protocol RootWatcher: AnyObject, Sendable {
     func stop()
 }
 
-func makeWatcher(engine: RootEngine, rootPath: String, logger: Logger) -> RootWatcher {
+func makeWatcher(engine: RootEngine, rootPath: String, rules: IgnoreRules, logger: Logger) -> RootWatcher {
     #if canImport(Darwin)
-    FSEventsWatcher(engine: engine, rootPath: rootPath, logger: logger)
+    FSEventsWatcher(engine: engine, rootPath: rootPath, rules: rules, logger: logger)
     #else
     InotifyWatcher(engine: engine, rootPath: rootPath, logger: logger)
     #endif
