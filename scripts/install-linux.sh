@@ -2,6 +2,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+if ! command -v swift >/dev/null && [ -f "$HOME/.local/share/swiftly/env.sh" ]; then
+    . "$HOME/.local/share/swiftly/env.sh"
+fi
+
 for product in tailboxd tailbox; do
     swift build -c release --product "$product"
 done
