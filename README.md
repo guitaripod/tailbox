@@ -54,7 +54,7 @@ tailbox status                              # what this machine serves, who may 
 {
   "machine": "arch",
   "port": 47380,
-  "roots": [{ "id": "home", "path": "/home/marcus", "ignore": ["Games", "target@Cargo.toml"] }]
+  "roots": [{ "id": "home", "path": "/home/you", "ignore": ["Games", "target@Cargo.toml"] }]
 }
 ```
 

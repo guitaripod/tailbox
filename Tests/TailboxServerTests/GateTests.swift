@@ -9,7 +9,7 @@ import Testing
     }
 
     @Test func onlyLoopbackAndTheTailnetMayConnect() throws {
-        for allowed in ["127.0.0.1", "127.3.4.5", "100.64.0.1", "100.91.211.44", "100.127.255.254", "::1", "fd7a:115c:a1e0::1", "fd7a:115c:a1e0:ab12::9", "::ffff:100.64.1.2", "::ffff:127.0.0.1"] {
+        for allowed in ["127.0.0.1", "127.3.4.5", "100.64.0.1", "100.100.1.2", "100.127.255.254", "::1", "fd7a:115c:a1e0::1", "fd7a:115c:a1e0:ab12::9", "::ffff:100.64.1.2", "::ffff:127.0.0.1"] {
             #expect(PeerRange.isAllowed(try v4(allowed)), "\(allowed) should be allowed")
         }
         for refused in ["192.168.1.58", "10.0.0.5", "100.63.255.255", "100.128.0.1", "8.8.8.8", "169.254.1.1", "fe80::1", "fd7a:115c:a1e1::1", "2001:db8::1", "::ffff:192.168.1.5", "::"] {
@@ -29,7 +29,7 @@ import Testing
 
     @Test func hostNamesAreFilteredAgainstRebinding() {
         let policy = HostPolicy(machineNames: ["arch"], extraHosts: ["files.example.org", "*.corp.example"])
-        for good in ["localhost:47380", "arch", "arch:47380", "macbook.taila1a09.ts.net:47380", "100.91.211.44:47380", "[fd7a:115c:a1e0::1]:47380", "nas.local", "printer.lan", "files.example.org", "wiki.corp.example", "ARCH"] {
+        for good in ["localhost:47380", "arch", "arch:47380", "macbook.tail1234.ts.net:47380", "100.100.1.2:47380", "[fd7a:115c:a1e0::1]:47380", "nas.local", "printer.lan", "files.example.org", "wiki.corp.example", "ARCH"] {
             #expect(policy.allows(hostHeader: good), "\(good) should be allowed")
         }
         for bad in ["evil.example.com", "100.64.0.1.evil.com", "arch.evil.com", "", "attacker.net:47380", "corp.example.evil.net"] {
