@@ -64,6 +64,16 @@ An `ignore` rule is a name or glob matched anywhere (`node_modules`, `*.pyc`), a
 
 macOS asks before a background process reads Desktop, Documents, Downloads and similar folders. Without access those folders are skipped and counted in `tailbox status`, never treated as deleted. To serve them, give `~/.local/bin/tailboxd` Full Disk Access in System Settings, Privacy & Security.
 
+## Security
+
+- **The tailnet is the outer wall.** A connection from any address outside loopback, `100.64.0.0/10` or Tailscale's IPv6 range is closed before a byte of HTTP is read, so a forwarded port or a LAN client cannot reach the daemon. Anything that is on your tailnet still has to enroll.
+- **Enrollment is a one-time code.** `tailbox invite` mints an 8-character code that lives 10 minutes and is single-use; the peer trades it for a 256-bit device token. Only SHA-256 hashes of codes and tokens are stored, so the config directory alone cannot be replayed.
+- **Admin routes are loopback only.** Reading the admin token out of its 0600 file and calling the API from the machine itself is the only way to administer roots; a peer on the tailnet cannot add or widen one.
+- **Paths stay inside a root.** Every operation is `*at()` relative to an open directory descriptor with `O_NOFOLLOW`, and a root that lost its `.tailbox` marker stops serving rather than appearing empty.
+- **Not encrypted at rest or in transit by Tailbox itself.** WireGuard already carries the traffic inside the tailnet; if you serve over something other than your tailnet, that is your proxy's job.
+
+
+
 ## Development
 
 ```sh
