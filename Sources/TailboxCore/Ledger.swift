@@ -20,7 +20,12 @@ public enum LedgerChange: Sendable {
 public final class Ledger: Sendable {
     private let pool: DatabasePool
 
-    public static let tombstoneRetention: TimeInterval = 90 * 24 * 3600
+    /// How long a deletion stays in the change feed. A client away for longer starts over from 0.
+    public static let tombstoneRetention: TimeInterval = 7 * 24 * 3600
+
+    /// The most tombstones kept whatever their age. Build trees and test bundles retire millions of names a
+    /// week; past this many, the oldest go first and a client behind them starts over from 0.
+    public static let tombstoneLimit = 200_000
 
     public init(url: URL) throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -32,6 +37,21 @@ public final class Ledger: Sendable {
         let pool = try DatabasePool(path: url.path, configuration: configuration)
         try Self.migrator.migrate(pool)
         self.pool = pool
+    }
+
+    /// Hands the pages pruning freed back to the disk. A ledger made before incremental vacuum was switched on
+    /// keeps every page it ever grew to, so the first time it is rebuilt once, which costs one copy of the
+    /// live rows; after that only the free pages move.
+    private func reclaimFreePages() throws {
+        try pool.barrierWriteWithoutTransaction { database in
+            if try Int.fetchOne(database, sql: "PRAGMA auto_vacuum") == 2 {
+                try database.execute(sql: "PRAGMA incremental_vacuum")
+            } else {
+                try database.execute(sql: "PRAGMA auto_vacuum = INCREMENTAL")
+                try database.execute(sql: "VACUUM")
+            }
+            try database.execute(sql: "PRAGMA wal_checkpoint(TRUNCATE)")
+        }
     }
 
     /// Ties the ledger to the root it describes. A different marker means the ledger belongs to some other
@@ -89,6 +109,9 @@ public final class Ledger: Sendable {
                     created_at INTEGER NOT NULL
                 ) WITHOUT ROWID;
                 """)
+        }
+        migrator.registerMigration("v2-tombstone-index") { database in
+            try database.execute(sql: "CREATE INDEX entry_tombstone ON entry (seq) WHERE alive = 0")
         }
         return migrator
     }
@@ -322,26 +345,58 @@ public final class Ledger: Sendable {
         }
     }
 
-    public func pruneTombstones(now: Date = Date()) throws -> Int {
-        try pool.write { database in
-            let cutoff = Int64((now.timeIntervalSince1970 - Self.tombstoneRetention) * 1000)
-            guard let highest = try Int64.fetchOne(
+    /// Forgets tombstones older than `tombstoneRetention`, and beyond the newest `tombstoneLimit` whatever their
+    /// age, then raises the floor past them. Tombstones get their `seq` when they are made, so `seq` order is
+    /// deletion order and both cuts are one range of the tombstone index. Deletes in batches so a scan or a
+    /// write never waits long for the ledger, then returns the freed pages to the disk.
+    public func pruneTombstones(now: Date = Date(), limit: Int = Ledger.tombstoneLimit, batch: Int = 50_000) throws -> Int {
+        let cutoff = Int64((now.timeIntervalSince1970 - Self.tombstoneRetention) * 1000)
+        let bound: Int64? = try pool.read { database in
+            let aged = try Int64.fetchOne(
                 database,
                 sql: "SELECT MAX(seq) FROM entry WHERE alive = 0 AND deleted_at < ?",
                 arguments: [cutoff]
-            ) else { return 0 }
-            let count = try Int.fetchOne(
-                database,
-                sql: "SELECT COUNT(*) FROM entry WHERE alive = 0 AND deleted_at < ?",
-                arguments: [cutoff]
-            ) ?? 0
-            try database.execute(sql: "DELETE FROM entry WHERE alive = 0 AND deleted_at < ?", arguments: [cutoff])
-            let floor = Int64(try Self.value("floor", in: database) ?? "0") ?? 0
-            try database.execute(
-                sql: "INSERT INTO meta (key, value) VALUES ('floor', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-                arguments: [String(max(floor, highest))]
             )
-            return count
+            let crowded = try Int64.fetchOne(
+                database,
+                sql: "SELECT seq FROM entry WHERE alive = 0 ORDER BY seq DESC LIMIT 1 OFFSET ?",
+                arguments: [limit]
+            )
+            return [aged, crowded].compactMap { $0 }.max()
+        }
+        guard let bound else {
+            try reclaimFreePages()
+            return 0
+        }
+        var removed = 0
+        while true {
+            let count = try pool.write { database -> Int in
+                try database.execute(
+                    sql: """
+                        DELETE FROM entry WHERE alive = 0 AND seq IN
+                            (SELECT seq FROM entry WHERE alive = 0 AND seq <= ? ORDER BY seq LIMIT ?)
+                        """,
+                    arguments: [bound, batch]
+                )
+                let count = database.changesCount
+                let floor = Int64(try Self.value("floor", in: database) ?? "0") ?? 0
+                try database.execute(
+                    sql: "INSERT INTO meta (key, value) VALUES ('floor', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                    arguments: [String(max(floor, bound))]
+                )
+                return count
+            }
+            removed += count
+            if count < batch { break }
+        }
+        try reclaimFreePages()
+        return removed
+    }
+
+    /// Pages the ledger holds and how many of them are free, for tests and `status`.
+    public func pageCounts() throws -> (total: Int, free: Int) {
+        try pool.read { database in
+            (try Int.fetchOne(database, sql: "PRAGMA page_count") ?? 0, try Int.fetchOne(database, sql: "PRAGMA freelist_count") ?? 0)
         }
     }
 

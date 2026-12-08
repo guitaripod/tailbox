@@ -40,7 +40,7 @@ Names that are not valid UTF-8, names hidden by the root's ignore rules, sockets
 
 ### The change feed
 
-`since=0` returns every live entry. Otherwise it returns every row, tombstones included, with `seq > since`, ascending, at most `limit` (default 1000, max 5000). `more` says there is another page; the next `since` is the last `seq` returned, or `head` when `more` is false. Send `Tailbox-Incarnation: <uuid>` with each pull; a different value answers `409 incarnation_changed` (the ledger was rebuilt: start over). A `since` above `head` answers `409 cookie_ahead`; a `since` below the oldest kept tombstone (90 days) answers `410 cookie_expired`. Both mean start over from 0.
+`since=0` returns every live entry. Otherwise it returns every row, tombstones included, with `seq > since`, ascending, at most `limit` (default 1000, max 5000). `more` says there is another page; the next `since` is the last `seq` returned, or `head` when `more` is false. Send `Tailbox-Incarnation: <uuid>` with each pull; a different value answers `409 incarnation_changed` (the ledger was rebuilt: start over). A `since` above `head` answers `409 cookie_ahead`; a `since` below the oldest kept tombstone (tombstones are kept 7 days, and only the newest 200,000) answers `410 cookie_expired`. Both mean start over from 0.
 
 ### Uploads
 

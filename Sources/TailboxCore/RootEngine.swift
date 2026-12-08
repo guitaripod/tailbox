@@ -184,6 +184,7 @@ public actor RootEngine {
             return .needsConfirmation(backend, "the root directory is a different directory than last time (inode changed)")
         }
         try ledger.setMeta("root_inode", String(facts.inode))
+        _ = try ledger.pruneTombstones()
         return .ready(backend)
     }
 
@@ -279,7 +280,7 @@ public actor RootEngine {
             case .starting, .scanning, .needsConfirmation:
                 break
             }
-            if state == .ready, Date().timeIntervalSince(lastPrune) > 24 * 3600 {
+            if state == .ready, Date().timeIntervalSince(lastPrune) > 3600 {
                 lastPrune = Date()
                 await prune()
             }
@@ -288,7 +289,9 @@ public actor RootEngine {
 
     private func prune() async {
         guard let backend else { return }
-        if let count = try? backend.ledger.pruneTombstones(), count > 0 { log.info("pruned \(count) old tombstones") }
+        if let count = try? await offload({ try backend.ledger.pruneTombstones() }), count > 0 {
+            log.info("pruned \(count) old tombstones")
+        }
         let cutoff = Date().addingTimeInterval(-Self.trashRetention)
         let purged = (try? await offload { Self.purgeTrash(backend.safe, before: cutoff) }) ?? []
         for name in purged { log.info("purged trash \(name)") }
