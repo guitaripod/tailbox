@@ -41,10 +41,13 @@ public enum Hashing {
     }
 }
 
-/// Runs blocking work on a dispatch thread so it never occupies one of the cooperative pool's.
-public func offload<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
+/// Runs blocking work on a dispatch thread so it never occupies one of the cooperative pool's. Work nobody is
+/// waiting on (the background scan) passes `.utility`, which macOS keeps on the efficiency cores.
+public func offload<T: Sendable>(
+    qos: DispatchQoS.QoSClass = .userInitiated, _ work: @escaping @Sendable () throws -> T
+) async throws -> T {
     try await withCheckedThrowingContinuation { continuation in
-        DispatchQueue.global(qos: .userInitiated).async {
+        DispatchQueue.global(qos: qos).async {
             continuation.resume(with: Result { try work() })
         }
     }

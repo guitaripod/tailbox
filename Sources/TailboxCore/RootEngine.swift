@@ -22,7 +22,7 @@ public actor RootEngine {
 
         public init(
             id: String, name: String, path: String, rules: IgnoreRules, stateDirectory: URL,
-            fullScanInterval: TimeInterval = 1800
+            fullScanInterval: TimeInterval = 6 * 3600
         ) {
             self.id = id
             self.name = name
@@ -289,7 +289,7 @@ public actor RootEngine {
 
     private func prune() async {
         guard let backend else { return }
-        if let count = try? await offload({ try backend.ledger.pruneTombstones() }), count > 0 {
+        if let count = try? await offload(qos: .utility, { try backend.ledger.pruneTombstones() }), count > 0 {
             log.info("pruned \(count) old tombstones")
         }
         let cutoff = Date().addingTimeInterval(-Self.trashRetention)
@@ -377,7 +377,7 @@ public actor RootEngine {
             if !work.path.isRoot, (try? backend.ledger.entry(at: work.path))?.alive != true { continue }
             let started = Date()
             do {
-                let result = try await step(work.path)
+                let result = try await step(work.path, qos: .utility)
                 scanSkipped += result.skippedNames + result.unreadable
                 if work.recursive {
                     for child in result.subdirectories { queue.append((child, true)) }
@@ -446,12 +446,12 @@ public actor RootEngine {
     }
 
     /// Rescans one directory under its lock and returns what changed.
-    func step(_ directory: RelativePath) async throws -> StepResult {
+    func step(_ directory: RelativePath, qos: DispatchQoS.QoSClass = .userInitiated) async throws -> StepResult {
         guard let backend else { throw EngineError.unavailable("the root is starting") }
         await lock([directory])
         defer { unlock([directory]) }
         do {
-            return try await offload { try backend.reconciler.step(directory) }
+            return try await offload(qos: qos) { try backend.reconciler.step(directory) }
         } catch let error as FSError {
             throw EngineError.from(error)
         }
