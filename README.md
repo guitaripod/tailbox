@@ -1,5 +1,7 @@
 # Tailbox
 
+[![tests](https://github.com/guitaripod/tailbox/actions/workflows/tests.yml/badge.svg)](https://github.com/guitaripod/tailbox/actions/workflows/tests.yml)
+
 Reach the files on your other machines over Tailscale. Each machine runs `tailboxd`, which serves folders you choose (by default your home directory) to the rest of your tailnet. The `tailbox` command lists, copies, edits and deletes files on any enrolled machine, and keeps working across sleeps, dropped connections and half-finished transfers.
 
 Linux and macOS, native Swift, no cloud. Traffic stays on your tailnet; the daemon refuses every address outside it.
@@ -18,9 +20,10 @@ The wire protocol is in [docs/PROTOCOL.md](docs/PROTOCOL.md).
 ## Install
 
 ```sh
+git clone https://github.com/guitaripod/tailbox && cd tailbox
 scripts/install-linux.sh        # on a Linux box: builds, installs to ~/.local/bin, starts the systemd user unit
-scripts/deploy-mac.sh           # from Linux: rsyncs to the Mac (host `macbook`) and runs install-mac.sh there
 scripts/install-mac.sh          # on the Mac itself: builds, installs, loads the launchd agent
+scripts/deploy-mac.sh           # from a Linux box with SSH to the Mac: rsync the tree over, then run install-mac.sh
 ```
 
 Both installers print the running version when the new daemon answers.
