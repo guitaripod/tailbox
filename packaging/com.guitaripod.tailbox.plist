@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
     <key>Label</key>
-    <string>cc.midgarcorp.tailbox</string>
+    <string>com.guitaripod.tailbox</string>
     <key>ProgramArguments</key>
     <array>
         <string>__HOME__/.local/bin/tailboxd</string>

@@ -25,11 +25,14 @@ else
     echo "  sudo $firewall --add $bin/tailboxd && sudo $firewall --unblockapp $bin/tailboxd" >&2
 fi
 
-label="cc.midgarcorp.tailbox"
+label="com.guitaripod.tailbox"
+legacy="cc.midgarcorp.tailbox"
 agents="$HOME/Library/LaunchAgents"
 install -d "$agents" "$HOME/Library/Logs/Tailbox"
-sed "s|__HOME__|$HOME|g" packaging/$label.plist > "$agents/$label.plist"
 domain="gui/$(id -u)"
+launchctl bootout "$domain/$legacy" 2>/dev/null || true
+rm -f "$agents/$legacy.plist"
+sed "s|__HOME__|$HOME|g" packaging/$label.plist > "$agents/$label.plist"
 launchctl bootout "$domain/$label" 2>/dev/null || true
 for _ in $(seq 1 30); do
     launchctl print "$domain/$label" >/dev/null 2>&1 || break
