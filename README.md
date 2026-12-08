@@ -58,7 +58,7 @@ tailbox status                              # what this machine serves, who may 
 }
 ```
 
-An `ignore` rule is a name or glob matched anywhere (`node_modules`, `*.pyc`), a rooted path (`/Library`), or `name@sibling` (`target@Cargo.toml` hides a Rust build folder and nothing else called `target`).
+An `ignore` rule is a name or glob matched anywhere (`node_modules`, `*.pyc`), a rooted path (`/Library`), or `name@sibling` (`target@Cargo.toml` hides a Rust build folder and nothing else called `target`; the sibling may be a glob, as in `build@*.xcodeproj`). Build output (`node_modules`, `DerivedData`, `*.xcresult`, Xcode, Cargo, SwiftPM and CMake build folders) is hidden by default.
 
 ## macOS privacy
 

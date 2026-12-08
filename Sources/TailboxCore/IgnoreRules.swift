@@ -9,7 +9,7 @@ import Darwin
 /// Names a root neither scans nor serves. A rule is an exact name or glob matched anywhere
 /// (`node_modules`, `*.pyc`), a rooted path (`/Library`), or `name@sibling` which applies only
 /// where the sibling exists (`target@Cargo.toml` hides a Rust build directory and nothing else
-/// called `target`).
+/// called `target`). The sibling may be a glob (`build@*.xcodeproj`).
 public struct IgnoreRules: Sendable, Equatable {
     public var names: [String]
     public var rooted: [String]
@@ -46,14 +46,15 @@ public struct IgnoreRules: Sendable, Equatable {
     public static let standard = IgnoreRules(
         names: [
             ".DS_Store", "._*", "node_modules", "__pycache__", "DerivedData", ".Spotlight-V100", ".fseventsd",
-            ".Trashes", ".venv", ".tox",
+            ".Trashes", ".venv", ".tox", "*.xcresult",
         ],
         rooted: [
             ".rustup", ".cargo/registry", ".cargo/git", ".bun", ".npm", ".nvm", ".pyenv", ".gradle", ".m2", "go/pkg",
         ],
         conditional: [
             ("target", "Cargo.toml"), (".build", "Package.swift"), ("build", "CMakeLists.txt"),
-            (".gradle", "build.gradle"), (".gradle", "build.gradle.kts"),
+            (".gradle", "build.gradle"), (".gradle", "build.gradle.kts"), ("build", "*.xcodeproj"),
+            ("build", "project.yml"),
         ]
     )
 
@@ -84,7 +85,7 @@ public struct IgnoreRules: Sendable, Equatable {
         if rooted.contains(where: { RelativePath.sameBytes($0, path) }) { return true }
         for pattern in names where Self.matches(pattern: pattern, name: name) { return true }
         for rule in conditional where RelativePath.sameBytes(rule.name, name) {
-            if siblings().contains(where: { RelativePath.sameBytes($0, rule.sibling) }) { return true }
+            if siblings().contains(where: { Self.matches(pattern: rule.sibling, name: $0) }) { return true }
         }
         return false
     }

@@ -27,6 +27,22 @@ import Testing
         await #expect(throws: EngineError.notFound) { try await engine.list(path("node_modules")) }
     }
 
+    @Test func xcodeBuildOutputIsHidden() async throws {
+        let sandbox = try Sandbox()
+        defer { sandbox.cleanup() }
+        try sandbox.write("app/App.xcodeproj/project.pbxproj")
+        try sandbox.write("app/build/Logs/x")
+        try sandbox.write("gen/project.yml")
+        try sandbox.write("gen/build/y")
+        try sandbox.write("site/build/index.html")
+        try sandbox.write("t/Test.xcresult/Data/z")
+        let engine = await sandbox.engine()
+        #expect(try await engine.list(path("app")).map(\.path) == ["app/App.xcodeproj"])
+        #expect(try await engine.list(path("gen")).map(\.path) == ["gen/project.yml"])
+        #expect(try await engine.list(path("site/build")).map(\.path) == ["site/build/index.html"])
+        #expect(try await engine.list(path("t")).isEmpty)
+    }
+
     @Test func changeFeedCarriesCreatesEditsAndDeletes() async throws {
         let sandbox = try Sandbox()
         defer { sandbox.cleanup() }
