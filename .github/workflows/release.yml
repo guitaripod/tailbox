@@ -16,13 +16,14 @@ jobs:
       - name: Install SQLite headers
         run: apt-get update && apt-get install -y --no-install-recommends libsqlite3-dev
       - name: Build
-        run: swift build -c release
+        run: swift build -c release --static-swift-stdlib
       - name: Package
         run: |
           version="${GITHUB_REF_NAME#v}"
           mkdir -p "dist/tailbox-$version"
           bin="$(swift build -c release --show-bin-path)"
           cp "$bin/tailboxd" "$bin/tailbox" "dist/tailbox-$version/"
+          strip --strip-all "dist/tailbox-$version/tailboxd" "dist/tailbox-$version/tailbox"
           cp README.md LICENSE "dist/tailbox-$version/"
           tar -C dist -czf "tailbox-$version-linux-x86_64.tar.gz" "tailbox-$version"
       - uses: actions/upload-artifact@v4
