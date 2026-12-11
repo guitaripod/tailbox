@@ -184,8 +184,20 @@ public actor RootEngine {
             return .needsConfirmation(backend, "the root directory is a different directory than last time (inode changed)")
         }
         try ledger.setMeta("root_inode", String(facts.inode))
-        _ = try ledger.pruneTombstones()
+        pruneBeforeServing(ledger, rootID: settings.id)
         return .ready(backend)
+    }
+
+    /// Prunes old tombstones before the root serves. The ledger is a cache, so a prune that fails (a nearly full
+    /// disk refusing the vacuum) is logged and left to the hourly prune, never a reason to keep the root offline.
+    private static func pruneBeforeServing(_ ledger: Ledger, rootID: String) {
+        do {
+            _ = try ledger.pruneTombstones()
+        } catch {
+            Logger(label: "tailbox.root.\(rootID)").warning(
+                "could not prune old tombstones at startup: \(error); serving anyway, the hourly prune tries again"
+            )
+        }
     }
 
     private static func readMarker(_ safe: SafeRoot) -> String? {
@@ -289,8 +301,11 @@ public actor RootEngine {
 
     private func prune() async {
         guard let backend else { return }
-        if let count = try? await offload(qos: .utility, { try backend.ledger.pruneTombstones() }), count > 0 {
-            log.info("pruned \(count) old tombstones")
+        do {
+            let count = try await offload(qos: .utility) { try backend.ledger.pruneTombstones() }
+            if count > 0 { log.info("pruned \(count) old tombstones") }
+        } catch {
+            log.warning("could not prune old tombstones: \(error); trying again in an hour")
         }
         let cutoff = Date().addingTimeInterval(-Self.trashRetention)
         let purged = (try? await offload { Self.purgeTrash(backend.safe, before: cutoff) }) ?? []
